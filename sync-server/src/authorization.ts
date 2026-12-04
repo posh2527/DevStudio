@@ -65,12 +65,6 @@ export function createAuthorizer(
     }
 
     if (config.devAuthMode) {
-      if (!isLocalhostAddress(request.remoteAddress)) {
-        return {
-          authorized: false,
-          reason: 'Development auth mode is restricted to localhost.',
-        };
-      }
       return { authorized: true, userId: 'dev-local-user' };
     }
 
