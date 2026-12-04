@@ -17,6 +17,7 @@ import type {
 } from '../types';
 
 const STORAGE_KEY = 'devstudio_mock_projects_v1';
+const PRESENTATION_SEED_FLAG = 'devstudio_seeded_presentation_v1';
 
 /**
  * Simulates lightweight async latency so UI loading states can be exercised.
@@ -30,11 +31,22 @@ function loadStoredProjects(): Project[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(MOCK_PROJECTS));
+      window.localStorage.setItem(PRESENTATION_SEED_FLAG, '1');
       return structuredClone(MOCK_PROJECTS);
     }
     const parsed = JSON.parse(raw) as Project[];
     if (!Array.isArray(parsed)) {
       return structuredClone(MOCK_PROJECTS);
+    }
+    if (!window.localStorage.getItem(PRESENTATION_SEED_FLAG)) {
+      window.localStorage.setItem(PRESENTATION_SEED_FLAG, '1');
+      const hasPresentation = parsed.some((p) => p.template === 'presentation');
+      const seedPres = MOCK_PROJECTS.find((p) => p.template === 'presentation');
+      if (!hasPresentation && seedPres) {
+        const merged = [seedPres, ...parsed];
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        return merged;
+      }
     }
     return parsed;
   } catch {

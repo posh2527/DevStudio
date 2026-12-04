@@ -1,4 +1,4 @@
-import { Clock, Presentation, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, LayoutTemplate, Plus, Presentation } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QuickStartSection } from '../components/dashboard/QuickStartSection';
@@ -122,25 +122,19 @@ export function Dashboard() {
     [],
   );
 
-  const handleUpcomingPresentation = useCallback(() => {
-    pushToast({
-      title: 'Presentations is an upcoming feature',
-      description:
-        'Slide frame exports and presentation decks are planned for an upcoming DevStudio release.',
-      variant: 'info',
-    });
-  }, [pushToast]);
-
   const handleCreateProject = useCallback(
     async (input: CreateProjectInput) => {
       const created = await createProject(input);
       pushToast({
         title: `Created "${created.name}"`,
-        description: 'Added to your local mock workspace.',
+        description: 'Opening workspace studio...',
         variant: 'success',
       });
+      const targetStudio =
+        created.template === 'presentation' ? 'presentations' : 'design';
+      navigate(`/workspace/${created.id}?studio=${targetStudio}`);
     },
-    [createProject, pushToast],
+    [createProject, pushToast, navigate],
   );
 
   const handleRenameProject = useCallback(
@@ -190,9 +184,13 @@ export function Dashboard() {
 
   const handleOpenProject = useCallback(
     (project: Project) => {
-      navigate(`/workspace/${project.id}`);
+      const targetStudio =
+        activeSection === 'presentations' || project.template === 'presentation'
+          ? 'presentations'
+          : 'design';
+      navigate(`/workspace/${project.id}?studio=${targetStudio}`);
     },
-    [navigate],
+    [navigate, activeSection],
   );
 
   const handleCopyInviteLink = useCallback(
@@ -367,7 +365,6 @@ export function Dashboard() {
 
               <QuickStartSection
                 onSelectTemplate={(tpl) => handleOpenCreateWithTemplate(tpl)}
-                onSelectUpcomingPresentation={handleUpcomingPresentation}
               />
             </>
           )}
@@ -376,7 +373,6 @@ export function Dashboard() {
             <>
               <QuickStartSection
                 onSelectTemplate={(tpl) => handleOpenCreateWithTemplate(tpl)}
-                onSelectUpcomingPresentation={handleUpcomingPresentation}
               />
               <section className="rounded-xl border border-[#222532] bg-[#111319] p-5">
                 <h2 className="text-sm font-semibold text-[#F1F3F9]">
@@ -409,14 +405,10 @@ export function Dashboard() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          tpl.isUpcoming
-                            ? handleUpcomingPresentation()
-                            : handleOpenCreateWithTemplate(tpl.id)
-                        }
+                        onClick={() => handleOpenCreateWithTemplate(tpl.id)}
                         className="mt-4 inline-flex h-8 items-center justify-center rounded-lg border border-[#2B3040] bg-[#181C27] px-3 text-xs font-medium text-[#E2E6F0] hover:border-indigo-500/40 hover:bg-indigo-500/10"
                       >
-                        {tpl.isUpcoming ? 'Upcoming Feature' : 'Use Template'}
+                        Use Template
                       </button>
                     </div>
                   ))}
@@ -425,8 +417,57 @@ export function Dashboard() {
             </>
           )}
 
+          {activeSection === 'ui-design' && (
+            <section className="rounded-xl border border-[#252A3B] bg-gradient-to-r from-[#121624] via-[#131826] to-[#11141E] p-5">
+              <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-300">
+                    <LayoutTemplate className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-semibold text-[#F1F3F9]">
+                        Frontend UI Design Studio
+                      </h2>
+                      <Badge variant="accent">60 FPS Canvas</Badge>
+                    </div>
+                    <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#9CA3B8]">
+                      Build desktop, tablet, and mobile wireframes with
+                      drag-and-drop UI components, flow connectors, inline text
+                      editing, and personal undo.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {filteredProjects[0] && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/workspace/${filteredProjects[0].id}?studio=design`,
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 text-xs font-medium text-sky-200 transition-colors hover:bg-sky-500/20"
+                    >
+                      <span>Open Studio</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateWithTemplate('ui-wireframe')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New UI Design</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {activeSection === 'presentations' && (
-            <section className="rounded-xl border border-dashed border-[#2C3142] bg-[#11131A] p-6">
+            <section className="rounded-xl border border-[#252A3B] bg-gradient-to-r from-[#141326] via-[#17152B] to-[#11131D] p-5">
               <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-start gap-3.5">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-violet-500/30 bg-violet-500/10 text-violet-300">
@@ -435,67 +476,89 @@ export function Dashboard() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-sm font-semibold text-[#F1F3F9]">
-                        Presentations Workspace
+                        Presentation Studio
                       </h2>
-                      <Badge variant="upcoming">
-                        <Sparkles className="h-2.5 w-2.5" />
-                        Upcoming Feature
-                      </Badge>
+                      <Badge variant="accent">16:9 + PPTX Export</Badge>
                     </div>
-                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#9CA3B8]">
-                      Turn architecture diagrams, brainstorming boards, and UI
-                      wireframes into structured presentation slides. This
-                      capability is scheduled for an upcoming milestone and is
-                      not yet active in this dashboard preview.
+                    <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#9CA3B8]">
+                      Author 16:9 engineering slide decks, reuse UI wireframes
+                      and backend architecture diagrams, present full-screen, and
+                      export directly to PowerPoint (.pptx).
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection('home')}
-                  className="h-8 shrink-0 rounded-lg border border-[#2B3040] bg-[#171A24] px-3 text-xs font-medium text-[#E2E6F0] hover:bg-[#1E2230]"
-                >
-                  Back to Home
-                </button>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {(filteredProjects[0] ?? projects[0]) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/workspace/${
+                            (filteredProjects[0] ?? projects[0]).id
+                          }?studio=presentations`,
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-violet-500/35 bg-violet-500/10 px-3 text-xs font-medium text-violet-200 transition-colors hover:bg-violet-500/20"
+                    >
+                      <span>Open Studio</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateWithTemplate('presentation')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New Presentation</span>
+                  </button>
+                </div>
               </div>
             </section>
           )}
 
-          {activeSection !== 'templates' &&
-            activeSection !== 'presentations' && (
-              <ProjectsSection
-                title={
-                  activeSection === 'home'
-                    ? 'Recent Projects'
-                    : SECTION_TITLES[activeSection]
-                }
-                subtitle={SECTION_SUBTITLES[activeSection]}
-                projects={filteredProjects}
-                isLoading={isLoading}
-                error={error}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                filterTab={filterTab}
-                onFilterTabChange={setFilterTab}
-                sortBy={sortBy}
-                onSortByChange={setSortBy}
-                viewMode={viewMode}
-                onViewModeChange={setViewMode}
-                showOwnershipTabs={showOwnershipTabs}
-                onRetry={refresh}
-                onCreateProject={() => handleOpenCreateWithTemplate('blank')}
-                onOpenProject={handleOpenProject}
-                onToggleStar={handleToggleStar}
-                onRequestRename={(project) => setRenameTarget(project)}
-                onRequestDelete={(project) => setDeleteTarget(project)}
-                onCopyInviteLink={handleCopyInviteLink}
-                onClearFilters={() => {
-                  setSearchQuery('');
-                  setFilterTab('all');
-                  setActiveWorkspaceId('all');
-                }}
-              />
-            )}
+          {activeSection !== 'templates' && (
+            <ProjectsSection
+              title={
+                activeSection === 'home'
+                  ? 'Recent Projects'
+                  : SECTION_TITLES[activeSection]
+              }
+              subtitle={SECTION_SUBTITLES[activeSection]}
+              projects={filteredProjects}
+              isLoading={isLoading}
+              error={error}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              filterTab={filterTab}
+              onFilterTabChange={setFilterTab}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              showOwnershipTabs={showOwnershipTabs}
+              onRetry={refresh}
+              onCreateProject={() =>
+                handleOpenCreateWithTemplate(
+                  activeSection === 'presentations'
+                    ? 'presentation'
+                    : activeSection === 'ui-design'
+                      ? 'ui-wireframe'
+                      : 'blank',
+                )
+              }
+              onOpenProject={handleOpenProject}
+              onToggleStar={handleToggleStar}
+              onRequestRename={(project) => setRenameTarget(project)}
+              onRequestDelete={(project) => setDeleteTarget(project)}
+              onCopyInviteLink={handleCopyInviteLink}
+              onClearFilters={() => {
+                setSearchQuery('');
+                setFilterTab('all');
+                setActiveWorkspaceId('all');
+              }}
+            />
+          )}
         </main>
       </div>
 

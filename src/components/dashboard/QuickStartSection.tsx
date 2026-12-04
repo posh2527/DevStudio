@@ -13,7 +13,6 @@ import { WorkspacePreviewGraphic } from './WorkspaceIllustrations';
 
 interface QuickStartSectionProps {
   onSelectTemplate: (template: ProjectTemplate) => void;
-  onSelectUpcomingPresentation: () => void;
 }
 
 interface QuickStartCardConfig {
@@ -59,17 +58,15 @@ const QUICK_START_CARDS: QuickStartCardConfig[] = [
     id: 'qs-presentations',
     template: 'presentation',
     title: 'Presentations',
-    description: 'Turn project ideas and designs into presentations.',
-    actionLabel: 'Upcoming feature',
+    description: 'Turn project ideas and designs into 16:9 slide decks.',
+    actionLabel: 'New presentation',
     icon: Presentation,
     accentClass: 'text-violet-300 bg-violet-500/10 border-violet-500/20',
-    isUpcoming: true,
   },
 ];
 
 export function QuickStartSection({
   onSelectTemplate,
-  onSelectUpcomingPresentation,
 }: QuickStartSectionProps) {
   return (
     <section aria-labelledby="quickstart-heading">
@@ -136,25 +133,14 @@ export function QuickStartSection({
                 </div>
 
                 <div className="mt-4 pt-1">
-                  {card.isUpcoming ? (
-                    <button
-                      type="button"
-                      onClick={onSelectUpcomingPresentation}
-                      className="inline-flex w-full items-center justify-between rounded-lg border border-[#262A38] bg-[#151822] px-3 py-1.5 text-xs font-medium text-[#9CA3B8] transition-colors hover:border-[#34394B] hover:text-[#E2E6F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <span>{card.actionLabel}</span>
-                      <Clock className="h-3.5 w-3.5 text-[#7A8194]" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onSelectTemplate(card.template)}
-                      className="inline-flex w-full items-center justify-between rounded-lg border border-[#262A38] bg-[#161924] px-3 py-1.5 text-xs font-medium text-[#E2E6F0] transition-colors group-hover:border-indigo-500/35 group-hover:bg-indigo-500/10 group-hover:text-indigo-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <span>{card.actionLabel}</span>
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelectTemplate(card.template)}
+                    className="inline-flex w-full items-center justify-between rounded-lg border border-[#262A38] bg-[#161924] px-3 py-1.5 text-xs font-medium text-[#E2E6F0] transition-colors group-hover:border-indigo-500/35 group-hover:bg-indigo-500/10 group-hover:text-indigo-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <span>{card.actionLabel}</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </button>
                 </div>
               </div>
             </div>

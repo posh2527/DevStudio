@@ -116,8 +116,7 @@ export const TEMPLATE_DEFINITIONS: TemplateDefinition[] = [
     id: 'presentation',
     label: 'Presentation',
     shortLabel: 'Presentation',
-    description: 'Slide frames built directly from project boards and diagrams.',
-    isUpcoming: true,
+    description: '16:9 slide decks built directly from project boards, UI wireframes, and diagrams.',
   },
 ];
 
@@ -231,6 +230,26 @@ export const MOCK_PROJECTS: Project[] = [
     inviteLink: null,
     isMock: true,
   },
+  {
+    id: 'proj-architecture-deck',
+    name: 'Platform Architecture & UI Pitch',
+    description:
+      '16:9 stakeholder deck embedding backend service topologies and mobile UI wireframes.',
+    template: 'presentation',
+    workspaceId: 'ws-design',
+    ownership: 'shared',
+    boardCount: 4,
+    updatedAt: hoursAgo(4),
+    createdAt: daysAgo(5),
+    isStarred: true,
+    collaborators: [
+      MOCK_COLLABORATORS[0],
+      MOCK_COLLABORATORS[1],
+      MOCK_COLLABORATORS[2],
+    ],
+    inviteLink: null,
+    isMock: true,
+  },
 ];
 
 export const MOCK_NOTIFICATIONS: NotificationItem[] = [
@@ -245,9 +264,9 @@ export const MOCK_NOTIFICATIONS: NotificationItem[] = [
   },
   {
     id: 'notif-2',
-    title: 'Presentations Preview',
+    title: 'Design & Presentations Ready',
     description:
-      'Slide frame exports are scheduled for an upcoming DevStudio milestone.',
+      'Create interactive UI wireframes and export 16:9 slide decks directly to PowerPoint (.pptx).',
     timestamp: 'Today',
     read: true,
     isMock: true,
