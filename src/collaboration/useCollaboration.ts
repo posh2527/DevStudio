@@ -13,6 +13,7 @@ import type {
   CursorPoint,
   DragPreviewState,
   SharedCollections,
+  UndoStateSnapshot,
   UpdateCanvasObjectProperties,
   UpdateConnectorProperties,
 } from './types';
@@ -33,11 +34,22 @@ export interface UseCollaborationReturn {
   collaborators: CollaboratorAwarenessState[];
   connectionStatus: ConnectionStatus;
   isSynced: boolean;
+  isOfflineReady: boolean;
+  storageError: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoCount: number;
+  redoCount: number;
+  updateCount: number;
+  getEncodedSizeBytes: () => number;
   document: Y.Doc | null;
   sharedCollections: SharedCollections | null;
 
   connect: () => void;
   disconnect: () => void;
+  undo: () => boolean;
+  redo: () => boolean;
+  stopCapturing: () => void;
 
   addObject: (input: CreateCanvasObjectInput) => CanvasObject;
   moveObject: (
@@ -93,17 +105,27 @@ export function useCollaboration(
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>('disconnected');
   const [isSynced, setIsSynced] = useState<boolean>(false);
+  const [isOfflineReady, setIsOfflineReady] = useState<boolean>(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<UndoStateSnapshot>({
+    canUndo: false,
+    canRedo: false,
+    undoCount: 0,
+    redoCount: 0,
+    historyResetCount: 0,
+  });
+  const [updateCount, setUpdateCount] = useState<number>(0);
   const [document, setDocument] = useState<Y.Doc | null>(null);
   const [sharedCollections, setSharedCollections] =
     useState<SharedCollections | null>(null);
 
   useEffect(() => {
-    const service = serviceRef.current!;
+    const svc = serviceRef.current;
     if (!projectId) {
       return;
     }
 
-    service.initializeCollaboration({
+    svc.initializeCollaboration({
       projectId,
       userId,
       username,
@@ -112,20 +134,25 @@ export function useCollaboration(
       activeBoardId: boardId ?? null,
     });
 
-    setDocument(service.getDocument());
-    setSharedCollections(service.getSharedCollections());
+    setDocument(svc.getDocument());
+    setSharedCollections(svc.getSharedCollections());
 
-    const unsubObjects = service.subscribeToObjects(setObjects, boardId);
-    const unsubConnectors = service.subscribeToConnectors(
-      setConnectors,
-      boardId,
-    );
-    const unsubStatus = service.subscribeToConnectionStatus(setConnectionStatus);
-    const unsubSync = service.subscribeToSyncStatus(setIsSynced);
-    const unsubCollabs = service.subscribeToCollaborators(setCollaborators);
+    const unsubObjects = svc.subscribeToObjects(setObjects, boardId);
+    const unsubConnectors = svc.subscribeToConnectors(setConnectors, boardId);
+    const unsubStatus = svc.subscribeToConnectionStatus(setConnectionStatus);
+    const unsubSync = svc.subscribeToSyncStatus(setIsSynced);
+    const unsubOffline = svc.subscribeToOfflineStatus((ready, err) => {
+      setIsOfflineReady(ready);
+      setStorageError(err);
+    });
+    const unsubUndo = svc.subscribeToUndoState(setUndoState);
+    const unsubCollabs = svc.subscribeToCollaborators(setCollaborators);
+    const unsubUpdates = svc.subscribeToUpdates(() => {
+      setUpdateCount((c) => c + 1);
+    });
 
     if (autoConnect) {
-      service.connect();
+      svc.connect();
     }
 
     return () => {
@@ -133,84 +160,103 @@ export function useCollaboration(
       unsubConnectors();
       unsubStatus();
       unsubSync();
+      unsubOffline();
+      unsubUndo();
       unsubCollabs();
-      service.destroy();
+      unsubUpdates();
+      svc.destroy();
     };
   }, [projectId, userId, username, wsUrl, boardId, auth, autoConnect]);
 
   const connect = useCallback(() => {
-    serviceRef.current?.connect();
+    serviceRef.current.connect();
   }, []);
 
   const disconnect = useCallback(() => {
-    serviceRef.current?.disconnect();
+    serviceRef.current.disconnect();
+  }, []);
+
+  const undo = useCallback(() => {
+    return serviceRef.current.undo();
+  }, []);
+
+  const redo = useCallback(() => {
+    return serviceRef.current.redo();
+  }, []);
+
+  const stopCapturing = useCallback(() => {
+    serviceRef.current.stopCapturing();
+  }, []);
+
+  const getEncodedSizeBytes = useCallback(() => {
+    return serviceRef.current.getEncodedSizeBytes();
   }, []);
 
   const addObject = useCallback((input: CreateCanvasObjectInput) => {
-    return serviceRef.current!.addObject(input);
+    return serviceRef.current.addObject(input);
   }, []);
 
   const moveObject = useCallback(
     (objectId: string, deltaX: number, deltaY: number) => {
-      return serviceRef.current!.moveObject(objectId, deltaX, deltaY);
+      return serviceRef.current.moveObject(objectId, deltaX, deltaY);
     },
     [],
   );
 
   const updateObject = useCallback(
     (objectId: string, properties: UpdateCanvasObjectProperties) => {
-      return serviceRef.current!.updateObject(objectId, properties);
+      return serviceRef.current.updateObject(objectId, properties);
     },
     [],
   );
 
   const deleteObject = useCallback((objectId: string) => {
-    serviceRef.current!.deleteObject(objectId);
+    serviceRef.current.deleteObject(objectId);
   }, []);
 
   const insertText = useCallback(
     (objectId: string, index: number, text: string) => {
-      serviceRef.current!.insertText(objectId, index, text);
+      serviceRef.current.insertText(objectId, index, text);
     },
     [],
   );
 
   const deleteText = useCallback(
     (objectId: string, index: number, length: number) => {
-      serviceRef.current!.deleteText(objectId, index, length);
+      serviceRef.current.deleteText(objectId, index, length);
     },
     [],
   );
 
   const addConnector = useCallback((input: CreateConnectorInput) => {
-    return serviceRef.current!.addConnector(input);
+    return serviceRef.current.addConnector(input);
   }, []);
 
   const updateConnector = useCallback(
     (connectorId: string, properties: UpdateConnectorProperties) => {
-      return serviceRef.current!.updateConnector(connectorId, properties);
+      return serviceRef.current.updateConnector(connectorId, properties);
     },
     [],
   );
 
   const deleteConnector = useCallback((connectorId: string) => {
-    serviceRef.current!.deleteConnector(connectorId);
+    serviceRef.current.deleteConnector(connectorId);
   }, []);
 
   const updateCursorPosition = useCallback((position: CursorPoint | null) => {
-    serviceRef.current?.updateCursorPosition(position);
+    serviceRef.current.updateCursorPosition(position);
   }, []);
 
   const updateSelectedObjects = useCallback((objectIds: string[]) => {
-    serviceRef.current?.updateSelectedObjects(objectIds);
+    serviceRef.current.updateSelectedObjects(objectIds);
   }, []);
 
   const updateActiveBoard = useCallback((nextBoardId: string | null) => {
-    serviceRef.current?.updateActiveBoard(nextBoardId);
+    serviceRef.current.updateActiveBoard(nextBoardId);
   }, []);
 
   const updateDragPreview = useCallback((preview: DragPreviewState | null) => {
-    serviceRef.current?.updateDragPreview(preview);
+    serviceRef.current.updateDragPreview(preview);
   }, []);
 
   return {
@@ -219,10 +265,21 @@ export function useCollaboration(
     collaborators,
     connectionStatus,
     isSynced,
+    isOfflineReady,
+    storageError,
+    canUndo: undoState.canUndo,
+    canRedo: undoState.canRedo,
+    undoCount: undoState.undoCount,
+    redoCount: undoState.redoCount,
+    updateCount,
+    getEncodedSizeBytes,
     document,
     sharedCollections,
     connect,
     disconnect,
+    undo,
+    redo,
+    stopCapturing,
     addObject,
     moveObject,
     updateObject,

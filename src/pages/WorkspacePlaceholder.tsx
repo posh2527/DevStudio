@@ -6,6 +6,7 @@ import { useCollaboration } from '../collaboration';
 import { DesignStudio } from '../components/studio/DesignStudio';
 import { PresentationStudio } from '../components/studio/PresentationStudio';
 import { InteractiveCanvas } from '../components/workspace/InteractiveCanvas';
+import { PerformanceDiagnosticPanel } from '../components/workspace/PerformanceDiagnosticPanel';
 import { WorkspaceLeftToolbar } from '../components/workspace/WorkspaceLeftToolbar';
 import { WorkspaceRightPanel } from '../components/workspace/WorkspaceRightPanel';
 import { WorkspaceStatusBar } from '../components/workspace/WorkspaceStatusBar';
@@ -306,6 +307,7 @@ function IntegratedCanvasWorkspace({
   );
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [renderedCount, setRenderedCount] = useState(0);
   const canvasSizeRef = useRef({ width: 1100, height: 700 });
 
   const realRemoteCursors = collab.collaborators
@@ -324,33 +326,101 @@ function IntegratedCanvasWorkspace({
     }));
 
   const activeBoard = ws.activeBoard;
-  const mergedNodes = [
-    ...activeBoard.nodes,
-    ...collab.objects
-      .filter((obj) => !activeBoard.nodes.some((n) => n.id === obj.id))
-      .map((obj) => ({
-        id: obj.id,
-        studio: ws.activeStudio,
-        kind: (obj.type === 'sticky-note' ? 'sticky' : 'service') as any,
-        x: obj.x,
-        y: obj.y,
-        width: obj.width,
-        height: obj.height,
-        title: obj.text || obj.type,
-        body: '',
-        color: 'indigo' as const,
-        zIndex: 1,
-        createdBy: obj.createdBy,
-        updatedBy: obj.createdBy,
-        lamport: 1,
-        updatedAt: Date.now(),
-      })),
-  ];
-  const selectedNodes = mergedNodes.filter((n) =>
+  const [remoteBoard, setRemoteBoard] = useState<{
+    nodes: typeof activeBoard.nodes;
+    connectors: typeof activeBoard.connectors;
+  } | null>(null);
+  const lastPushedRef = useRef<string>('');
+  const isRemoteApplyRef = useRef(false);
+
+  // Real-time Y.Doc sync for Brainstorming & Architecture boards (nodes + connectors)
+  useEffect(() => {
+    const doc = collab.document;
+    const boards = collab.sharedCollections?.boards;
+    if (!doc || !boards) return;
+
+    const boardKey = `__canvas_board_${ws.activeStudio}__`;
+
+    const readFromYjs = () => {
+      const m = boards.get(boardKey);
+      if (!m) {
+        setRemoteBoard(null);
+        return;
+      }
+      const rawNodes = m.get('nodes');
+      const rawConnectors = m.get('connectors');
+      if (typeof rawNodes === 'string' && typeof rawConnectors === 'string') {
+        try {
+          const parsedNodes = JSON.parse(rawNodes) as typeof activeBoard.nodes;
+          const parsedConnectors = JSON.parse(
+            rawConnectors,
+          ) as typeof activeBoard.connectors;
+          const serialized = `${rawNodes}|${rawConnectors}`;
+          lastPushedRef.current = serialized;
+          isRemoteApplyRef.current = true;
+          setRemoteBoard({
+            nodes: parsedNodes,
+            connectors: parsedConnectors,
+          });
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+    };
+
+    readFromYjs();
+    boards.observeDeep(readFromYjs);
+    return () => boards.unobserveDeep(readFromYjs);
+  }, [collab.document, collab.sharedCollections, ws.activeStudio]);
+
+  // Push local board changes to Y.Doc so all teammates see every edit in real time
+  useEffect(() => {
+    const doc = collab.document;
+    const boards = collab.sharedCollections?.boards;
+    if (!doc || !boards) return;
+
+    if (isRemoteApplyRef.current) {
+      isRemoteApplyRef.current = false;
+      return;
+    }
+
+    const rawNodes = JSON.stringify(activeBoard.nodes);
+    const rawConnectors = JSON.stringify(activeBoard.connectors);
+    const serialized = `${rawNodes}|${rawConnectors}`;
+    if (serialized === lastPushedRef.current) return;
+
+    // Avoid overwriting an existing remote board with an unedited starter board on first join
+    const boardKey = `__canvas_board_${ws.activeStudio}__`;
+    const existingRemote = boards.get(boardKey);
+    if (existingRemote && !lastPushedRef.current) {
+      return;
+    }
+
+    lastPushedRef.current = serialized;
+    doc.transact(() => {
+      let m = boards.get(boardKey);
+      if (!m) {
+        m = new Y.Map<unknown>();
+        boards.set(boardKey, m);
+      }
+      m.set('nodes', rawNodes);
+      m.set('connectors', rawConnectors);
+    });
+  }, [
+    collab.document,
+    collab.sharedCollections,
+    ws.activeStudio,
+    activeBoard.nodes,
+    activeBoard.connectors,
+  ]);
+
+  const syncedNodes = remoteBoard?.nodes ?? activeBoard.nodes;
+  const syncedConnectors = remoteBoard?.connectors ?? activeBoard.connectors;
+  const selectedNodes = syncedNodes.filter((n) =>
     ws.selectedNodeIds.includes(n.id),
   );
   const selectedConnector =
-    activeBoard.connectors.find((c) => c.id === ws.selectedConnectorId) ?? null;
+    syncedConnectors.find((c) => c.id === ws.selectedConnectorId) ?? null;
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(activeBoard, null, 2)], {
@@ -370,11 +440,17 @@ function IntegratedCanvasWorkspace({
         project={project}
         activeStudio={ws.activeStudio}
         onChangeStudio={ws.setActiveStudio}
-        canUndo={ws.canUndo}
-        canRedo={ws.canRedo}
-        undoCount={ws.undoCount}
-        onUndo={ws.undo}
-        onRedo={ws.redo}
+        canUndo={ws.canUndo || collab.canUndo}
+        canRedo={ws.canRedo || collab.canRedo}
+        undoCount={ws.undoCount + collab.undoCount}
+        onUndo={() => {
+          collab.undo();
+          ws.undo();
+        }}
+        onRedo={() => {
+          collab.redo();
+          ws.redo();
+        }}
         isOnline={ws.isOnline}
         simulatedOffline={ws.simulatedOffline}
         onToggleSimulatedOffline={() => ws.setSimulatedOffline((v) => !v)}
@@ -403,8 +479,8 @@ function IntegratedCanvasWorkspace({
         <main className="relative flex flex-1 overflow-hidden">
           <InteractiveCanvas
             studio={ws.activeStudio}
-            nodes={mergedNodes}
-            connectors={activeBoard.connectors}
+            nodes={syncedNodes}
+            connectors={syncedConnectors}
             viewport={activeBoard.viewport}
             activeTool={ws.activeTool}
             selectedNodeIds={ws.selectedNodeIds}
@@ -440,7 +516,7 @@ function IntegratedCanvasWorkspace({
             onCommitSnapshots={(before, desc) => {
               ws.commitNodeSnapshots(before, desc);
               before.forEach((b) => {
-                const current = mergedNodes.find((n) => n.id === b.id);
+                const current = syncedNodes.find((n) => n.id === b.id);
                 if (current) {
                   collab.updateObject(b.id, {
                     x: current.x,
@@ -468,13 +544,34 @@ function IntegratedCanvasWorkspace({
               ws.deleteSelection();
             }}
             onDuplicateSelection={ws.duplicateSelection}
-            onUndo={ws.undo}
-            onRedo={ws.redo}
+            onUndo={() => {
+              collab.undo();
+              ws.undo();
+            }}
+            onRedo={() => {
+              collab.redo();
+              ws.redo();
+            }}
             onBroadcastCursor={(x, y) => {
               ws.broadcastCursor(x, y);
               collab.updateCursorPosition({ x, y });
             }}
             canvasSizeRef={canvasSizeRef}
+            onRenderedCountChange={setRenderedCount}
+          />
+
+          <PerformanceDiagnosticPanel
+            totalObjects={syncedNodes.length}
+            renderedObjects={renderedCount || syncedNodes.length}
+            collaboratorCount={collab.collaborators.length}
+            connectionStatus={collab.connectionStatus}
+            isSynced={collab.isSynced}
+            isOfflineReady={collab.isOfflineReady}
+            storageError={collab.storageError}
+            undoCount={collab.undoCount + ws.undoCount}
+            redoCount={collab.redoCount + ws.redoCount}
+            updateCount={collab.updateCount}
+            getEncodedSizeBytes={collab.getEncodedSizeBytes}
           />
 
           {(ws.selectedNodeIds.length > 0 || ws.selectedConnectorId) && (
@@ -528,8 +625,8 @@ function IntegratedCanvasWorkspace({
         fps={ws.fps}
         frameTimeMs={ws.frameTimeMs}
         fpsHistory={ws.fpsHistory}
-        nodeCount={mergedNodes.length}
-        connectorCount={activeBoard.connectors.length}
+        nodeCount={syncedNodes.length}
+        connectorCount={syncedConnectors.length}
         collaboratorCount={collab.collaborators.length}
         syncLatencyMs={ws.syncLatencyMs}
         syncStatus={

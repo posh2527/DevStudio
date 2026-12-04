@@ -8,12 +8,16 @@ import {
   addConnector,
   addObject,
   createProjectDocument,
+  deleteObject,
   deleteText,
   getConnectors,
   getObject,
+  getObjects,
+  getSharedCollections,
   insertText,
   LOCAL_USER_ORIGIN,
   moveObject,
+  PersonalUndoController,
   updateObject,
 } from '../../src/collaboration';
 import { createBinaryFilePersistence } from '../../sync-server/src/persistence';
@@ -145,6 +149,109 @@ test('supports connectors referencing object IDs and tags local transaction orig
   assert.equal(connectors[0].sourceId, a.id);
   assert.equal(connectors[0].targetId, b.id);
   assert.ok(origins.every((o) => o === LOCAL_USER_ORIGIN));
+});
+
+test('personal undo removes only local user movement and preserves remote user movement', () => {
+  const { doc: docA } = createProjectDocument();
+  const { doc: docB } = createProjectDocument();
+
+  const undoA = new PersonalUndoController(getSharedCollections(docA));
+
+  const obj = addObject(
+    docA,
+    {
+      boardId: 'board-1',
+      type: 'architecture-block',
+      x: 100,
+      y: 100,
+      width: 120,
+      height: 80,
+      fill: '#6366F1',
+      stroke: '#FFFFFF',
+      rotation: 0,
+      text: 'Service',
+      createdBy: 'user-a',
+    },
+    'system-seed',
+  );
+  syncDocs(docA, docB);
+  undoA.stopCapturing();
+
+  // User A moves horizontally by +50; User B moves vertically by +30
+  moveObject(docA, obj.id, 50, 0, LOCAL_USER_ORIGIN);
+  moveObject(docB, obj.id, 0, 30, LOCAL_USER_ORIGIN);
+  syncDocs(docA, docB);
+
+  assert.equal(getObject(docA, obj.id)!.x, 150);
+  assert.equal(getObject(docA, obj.id)!.y, 130);
+
+  // User A performs personal undo: only A's +50 X is reverted; B's +30 Y remains
+  assert.equal(undoA.undo(), true);
+  syncDocs(docA, docB);
+
+  const afterUndoA = getObject(docA, obj.id)!;
+  const afterUndoB = getObject(docB, obj.id)!;
+  assert.equal(afterUndoA.x, 100);
+  assert.equal(afterUndoA.y, 130);
+  assert.deepEqual(afterUndoA, afterUndoB);
+
+  undoA.destroy();
+});
+
+test('concurrent deletion stays deleted against unrelated property edits', () => {
+  const { doc: docA } = createProjectDocument();
+  const { doc: docB } = createProjectDocument();
+
+  const obj = addObject(docA, {
+    boardId: 'board-1',
+    type: 'rectangle',
+    x: 10,
+    y: 10,
+    width: 80,
+    height: 60,
+    fill: '#6366F1',
+    stroke: '#FFFFFF',
+    rotation: 0,
+    text: 'Temp',
+    createdBy: 'user-a',
+  });
+  syncDocs(docA, docB);
+
+  deleteObject(docA, obj.id);
+  updateObject(docB, obj.id, { fill: '#EC4899' });
+  syncDocs(docA, docB);
+
+  assert.equal(getObject(docA, obj.id), null);
+  assert.equal(getObject(docB, obj.id), null);
+});
+
+test('stress benchmark: 1,000 canvas objects sync and encode cleanly', () => {
+  const { doc: docA } = createProjectDocument();
+  const { doc: docB } = createProjectDocument();
+
+  const start = performance.now();
+  for (let i = 0; i < 1000; i++) {
+    addObject(docA, {
+      boardId: 'stress-board',
+      type: i % 2 === 0 ? 'rectangle' : 'architecture-block',
+      x: (i % 40) * 180,
+      y: Math.floor(i / 40) * 120,
+      width: 140,
+      height: 80,
+      fill: '#1E293B',
+      stroke: '#6366F1',
+      rotation: 0,
+      text: `Node ${i}`,
+      createdBy: 'bench-user',
+    });
+  }
+  const encoded = Y.encodeStateAsUpdate(docA);
+  Y.applyUpdate(docB, encoded);
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(getObjects(docB, 'stress-board').length, 1000);
+  assert.ok(encoded.byteLength > 0);
+  assert.ok(elapsedMs < 5000, `1000-object sync took ${elapsedMs.toFixed(1)}ms`);
 });
 
 test('persists and recovers binary Y.Doc state across server restarts', async () => {

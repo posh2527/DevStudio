@@ -11,8 +11,8 @@ export interface SyncServerConfig {
 }
 
 export function loadSyncServerConfig(): SyncServerConfig {
-  const host = process.env.SYNC_SERVER_HOST || '127.0.0.1';
-  const port = Number(process.env.SYNC_SERVER_PORT || 1234);
+  const host = process.env.SYNC_SERVER_HOST || '0.0.0.0';
+  const port = Number(process.env.PORT || process.env.SYNC_SERVER_PORT || 1234);
   const storagePath = path.resolve(
     process.cwd(),
     process.env.SYNC_STORAGE_PATH || './data/yjs-docs',

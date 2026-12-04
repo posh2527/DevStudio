@@ -54,6 +54,7 @@ interface InteractiveCanvasProps {
   onRedo: () => void;
   onBroadcastCursor: (x: number, y: number) => void;
   canvasSizeRef: React.MutableRefObject<{ width: number; height: number }>;
+  onRenderedCountChange?: (count: number) => void;
 }
 
 type InteractionState =
@@ -121,6 +122,7 @@ export function InteractiveCanvas({
   onRedo,
   onBroadcastCursor,
   canvasSizeRef,
+  onRenderedCountChange,
 }: InteractiveCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -651,10 +653,20 @@ export function InteractiveCanvas({
     [nodes],
   );
 
-  const selectedSet = useMemo(
-    () => new Set(selectedNodeIds),
-    [selectedNodeIds],
-  );
+  const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
+
+  const visibleNodes = useMemo(() => {
+    const { width, height } = canvasSizeRef.current;
+    const zoom = Math.max(0.25, viewport.zoom);
+    const overscan = 160 / zoom;
+    const minX = -viewport.panX / zoom - overscan;
+    const minY = -viewport.panY / zoom - overscan;
+    const maxX = (width - viewport.panX) / zoom + overscan;
+    const maxY = (height - viewport.panY) / zoom + overscan;
+    return nodes.filter((node) => selectedSet.has(node.id) || (node.x + node.width >= minX && node.x <= maxX && node.y + node.height >= minY && node.y <= maxY));
+  }, [nodes, viewport.panX, viewport.panY, viewport.zoom, canvasSizeRef, selectedSet]);
+
+  useEffect(() => { onRenderedCountChange?.(visibleNodes.length); }, [visibleNodes.length, onRenderedCountChange]);
 
   const gridSize = 24 * viewport.zoom;
   const gridOffsetX = ((viewport.panX % gridSize) + gridSize) % gridSize;
@@ -962,8 +974,8 @@ export function InteractiveCanvas({
             );
           })()}
 
-        {/* Nodes Layer */}
-        {nodes.map((node) => (
+        {/* Nodes Layer (Viewport-culled) */}
+        {visibleNodes.map((node) => (
           <CanvasNodeItem
             key={node.id}
             node={node}

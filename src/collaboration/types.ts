@@ -53,6 +53,14 @@ export interface DocumentUpdateEvent {
   byteLength: number;
 }
 
+export interface UndoStateSnapshot {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoCount: number;
+  redoCount: number;
+  historyResetCount: number;
+}
+
 export type UnsubscribeFn = () => void;
 
 export interface CollaborationService {
@@ -62,8 +70,23 @@ export interface CollaborationService {
   destroy(): void;
   getConnectionStatus(): ConnectionStatus;
   isSynced(): boolean;
+  isOfflineReady(): boolean;
+  getStorageError(): string | null;
+  getEncodedSizeBytes(): number;
   getDocument(): Y.Doc | null;
   getSharedCollections(): SharedCollections | null;
+
+  // Personal undo/redo
+  undo(): boolean;
+  redo(): boolean;
+  stopCapturing(): void;
+  getUndoState(): UndoStateSnapshot;
+  subscribeToUndoState(
+    callback: (state: UndoStateSnapshot) => void,
+  ): UnsubscribeFn;
+  subscribeToOfflineStatus(
+    callback: (ready: boolean, storageError: string | null) => void,
+  ): UnsubscribeFn;
 
   // Canvas object operations
   addObject(object: CreateCanvasObjectInput): CanvasObject;

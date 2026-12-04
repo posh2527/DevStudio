@@ -1,5 +1,6 @@
+import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebsocketProvider } from 'y-websocket';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { AwarenessManager } from './awareness';
 import {
   addConnector,
@@ -36,22 +37,55 @@ import type {
   DocumentUpdateEvent,
   DragPreviewState,
   SharedCollections,
+  UndoStateSnapshot,
   UnsubscribeFn,
   UpdateCanvasObjectProperties,
   UpdateConnectorProperties,
 } from './types';
+import { PersonalUndoController } from './undoManager';
 
-const DEFAULT_WS_URL =
+const rawWsUrl =
   ((import.meta as { env?: Record<string, string | undefined> }).env
     ?.VITE_WS_URL as string | undefined) || 'ws://localhost:1234';
+
+const runtimeHost =
+  typeof window !== 'undefined' && window.location.hostname
+    ? window.location.hostname
+    : 'localhost';
+
+const DEFAULT_WS_URL =
+  runtimeHost !== 'localhost' && runtimeHost !== '127.0.0.1'
+    ? rawWsUrl.replace('localhost', runtimeHost).replace('127.0.0.1', runtimeHost)
+    : rawWsUrl;
+
+const EMPTY_UNDO_STATE: UndoStateSnapshot = {
+  canUndo: false,
+  canRedo: false,
+  undoCount: 0,
+  redoCount: 0,
+  historyResetCount: 0,
+};
+
+export function getIndexedDbNamespace(
+  userId: string,
+  projectId: string,
+): string {
+  const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeProject = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `devstudio:yjs:${safeUser}:${safeProject}`;
+}
 
 export class YjsCollaborationService implements CollaborationService {
   private doc: Y.Doc | null = null;
   private collections: SharedCollections | null = null;
   private provider: WebsocketProvider | null = null;
+  private idbProvider: IndexeddbPersistence | null = null;
+  private undoController: PersonalUndoController | null = null;
   private awarenessManager: AwarenessManager | null = null;
   private connectionStatus: ConnectionStatus = 'disconnected';
   private synced = false;
+  private offlineReady = false;
+  private storageError: string | null = null;
   private hasEverConnected = false;
 
   private objectSubscribers = new Set<{
@@ -64,6 +98,10 @@ export class YjsCollaborationService implements CollaborationService {
   }>();
   private statusSubscribers = new Set<(status: ConnectionStatus) => void>();
   private syncSubscribers = new Set<(synced: boolean) => void>();
+  private offlineSubscribers = new Set<
+    (ready: boolean, storageError: string | null) => void
+  >();
+  private undoSubscribers = new Set<(state: UndoStateSnapshot) => void>();
   private collaboratorSubscribers = new Set<
     (collaborators: CollaboratorAwarenessState[]) => void
   >();
@@ -78,9 +116,42 @@ export class YjsCollaborationService implements CollaborationService {
     this.doc = doc;
     this.collections = collections;
     this.synced = false;
+    this.offlineReady = false;
+    this.storageError = null;
     this.hasEverConnected = false;
     this.setConnectionStatus('disconnected');
 
+    // 1. Attach IndexedDB persistence (namespaced by userId + projectId)
+    if (typeof window !== 'undefined' && 'indexedDB' in window) {
+      try {
+        const dbName = getIndexedDbNamespace(config.userId, config.projectId);
+        const idb = new IndexeddbPersistence(dbName, doc);
+        this.idbProvider = idb;
+
+        const handleIdbSynced = () => {
+          this.offlineReady = true;
+          this.notifyOfflineSubscribers();
+        };
+        idb.on('synced', handleIdbSynced);
+        this.cleanupFns.push(() => idb.off('synced', handleIdbSynced));
+      } catch (err) {
+        this.storageError =
+          err instanceof Error
+            ? `Offline storage unavailable: ${err.message}`
+            : 'Offline storage quota exceeded or unavailable.';
+        this.notifyOfflineSubscribers();
+      }
+    }
+
+    // 2. Attach Personal Y.UndoManager tracking only LOCAL_USER_ORIGIN
+    const undoCtrl = new PersonalUndoController(collections);
+    this.undoController = undoCtrl;
+    const unsubUndo = undoCtrl.subscribe((state) => {
+      this.undoSubscribers.forEach((cb) => cb(state));
+    });
+    this.cleanupFns.push(unsubUndo);
+
+    // 3. Attach WebsocketProvider
     const wsUrl = config.wsUrl || DEFAULT_WS_URL;
     const roomName = getProjectRoomName(config.projectId);
 
@@ -172,6 +243,7 @@ export class YjsCollaborationService implements CollaborationService {
     this.notifyObjectSubscribers();
     this.notifyConnectorSubscribers();
     this.notifyCollaboratorSubscribers();
+    this.notifyOfflineSubscribers();
   }
 
   connect(): void {
@@ -194,6 +266,16 @@ export class YjsCollaborationService implements CollaborationService {
     this.cleanupFns.forEach((fn) => fn());
     this.cleanupFns = [];
 
+    if (this.undoController) {
+      this.undoController.destroy();
+      this.undoController = null;
+    }
+
+    if (this.idbProvider) {
+      void this.idbProvider.destroy();
+      this.idbProvider = null;
+    }
+
     if (this.provider) {
       this.provider.disconnect();
       this.provider.destroy();
@@ -208,6 +290,8 @@ export class YjsCollaborationService implements CollaborationService {
     this.collections = null;
     this.awarenessManager = null;
     this.synced = false;
+    this.offlineReady = false;
+    this.storageError = null;
     this.hasEverConnected = false;
     this.setConnectionStatus('disconnected');
   }
@@ -220,6 +304,19 @@ export class YjsCollaborationService implements CollaborationService {
     return this.synced;
   }
 
+  isOfflineReady(): boolean {
+    return this.offlineReady;
+  }
+
+  getStorageError(): string | null {
+    return this.storageError;
+  }
+
+  getEncodedSizeBytes(): number {
+    if (!this.doc) return 0;
+    return Y.encodeStateAsUpdate(this.doc).byteLength;
+  }
+
   getDocument(): Y.Doc | null {
     return this.doc;
   }
@@ -227,6 +324,44 @@ export class YjsCollaborationService implements CollaborationService {
   getSharedCollections(): SharedCollections | null {
     if (!this.doc) return null;
     return this.collections ?? getSharedCollections(this.doc);
+  }
+
+  // --- Personal Undo / Redo ---
+
+  undo(): boolean {
+    return this.undoController?.undo() ?? false;
+  }
+
+  redo(): boolean {
+    return this.undoController?.redo() ?? false;
+  }
+
+  stopCapturing(): void {
+    this.undoController?.stopCapturing();
+  }
+
+  getUndoState(): UndoStateSnapshot {
+    return this.undoController?.getSnapshot() ?? EMPTY_UNDO_STATE;
+  }
+
+  subscribeToUndoState(
+    callback: (state: UndoStateSnapshot) => void,
+  ): UnsubscribeFn {
+    this.undoSubscribers.add(callback);
+    callback(this.getUndoState());
+    return () => {
+      this.undoSubscribers.delete(callback);
+    };
+  }
+
+  subscribeToOfflineStatus(
+    callback: (ready: boolean, storageError: string | null) => void,
+  ): UnsubscribeFn {
+    this.offlineSubscribers.add(callback);
+    callback(this.offlineReady, this.storageError);
+    return () => {
+      this.offlineSubscribers.delete(callback);
+    };
   }
 
   // --- Canvas Object Operations ---
@@ -422,6 +557,12 @@ export class YjsCollaborationService implements CollaborationService {
   private notifyCollaboratorSubscribers(): void {
     const collaborators = this.getCollaborators();
     this.collaboratorSubscribers.forEach((cb) => cb(collaborators));
+  }
+
+  private notifyOfflineSubscribers(): void {
+    this.offlineSubscribers.forEach((cb) =>
+      cb(this.offlineReady, this.storageError),
+    );
   }
 }
 

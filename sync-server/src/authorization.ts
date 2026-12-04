@@ -24,11 +24,14 @@ export type AuthorizeConnectionFn = (
 
 function isLocalhostAddress(addr: string | undefined): boolean {
   if (!addr) return false;
+  const clean = addr.replace(/^::ffff:/, '');
   return (
-    addr === '127.0.0.1' ||
-    addr === '::1' ||
-    addr === '::ffff:127.0.0.1' ||
-    addr === 'localhost'
+    clean === '127.0.0.1' ||
+    clean === '::1' ||
+    clean === 'localhost' ||
+    clean.startsWith('192.168.') ||
+    clean.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)
   );
 }
 
