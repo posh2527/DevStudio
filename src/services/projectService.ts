@@ -221,4 +221,162 @@ class MockProjectService implements ProjectService {
   }
 }
 
-export const projectService: ProjectService = new MockProjectService();
+function normalizeBackendProject(raw: Record<string, unknown>): Project {
+  const rawMembers = Array.isArray(raw.members)
+    ? (raw.members as Array<Record<string, unknown>>)
+    : Array.isArray(raw.collaborators)
+      ? (raw.collaborators as Array<Record<string, unknown>>)
+      : [];
+
+  const collaborators: Collaborator[] = rawMembers.map((m) => {
+    const name = String(m.name || m.username || 'User');
+    const parts = name.trim().split(/\s+/);
+    const initials =
+      typeof m.initials === 'string' && m.initials
+        ? m.initials
+        : parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : name.slice(0, 2).toUpperCase();
+    return {
+      id: String(m.userId || m.id || ''),
+      name,
+      email: String(m.email || ''),
+      role: (m.role as Collaborator['role']) || 'Editor',
+      initials,
+      avatarColor: String(m.avatarColor || '#6366F1'),
+    };
+  });
+
+  const tpl = String(raw.template || raw.templateType || 'blank');
+
+  return {
+    id: String(raw.id || ''),
+    name: String(raw.name || 'Untitled Project'),
+    description: String(raw.description || ''),
+    template: tpl as Project['template'],
+    workspaceId: String(raw.workspaceId || 'ws-core'),
+    ownership: raw.ownership === 'shared' ? 'shared' : 'personal',
+    boardCount: Number(raw.boardCount ?? 1),
+    updatedAt: String(raw.updatedAt || new Date().toISOString()),
+    createdAt: String(raw.createdAt || new Date().toISOString()),
+    isStarred: Boolean(raw.isStarred ?? raw.isFavourite ?? false),
+    collaborators,
+    inviteLink: typeof raw.inviteLink === 'string' ? raw.inviteLink : null,
+    isMock: false,
+  };
+}
+
+class HttpProjectService implements ProjectService {
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(getApiEndpoint(path), {
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+      ...init,
+    });
+    if (!res.ok) {
+      throw new Error(`API request failed (${res.status})`);
+    }
+    const json = (await res.json()) as { data?: T } | T;
+    if (json && typeof json === 'object' && 'data' in json && json.data !== undefined) {
+      return json.data;
+    }
+    return json as T;
+  }
+
+  async getCurrentUser(): Promise<User> {
+    const raw = await this.request<Record<string, unknown>>('/auth/me');
+    const name = String(raw.fullName || raw.name || 'User');
+    const parts = name.trim().split(/\s+/);
+    const initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+        : name.slice(0, 2).toUpperCase();
+    return {
+      id: String(raw.id || ''),
+      name,
+      email: String(raw.email || ''),
+      title: String(raw.title || 'Software Engineer'),
+      initials,
+      avatarColor: String(raw.avatarColor || '#6366F1'),
+    };
+  }
+
+  getWorkspaces(): Promise<Workspace[]> {
+    return this.request<Workspace[]>('/workspaces');
+  }
+
+  async getProjects(): Promise<Project[]> {
+    const list = await this.request<Array<Record<string, unknown>>>('/projects');
+    return Array.isArray(list) ? list.map(normalizeBackendProject) : [];
+  }
+
+  async getProjectById(projectId: string): Promise<Project | null> {
+    const raw = await this.request<Record<string, unknown> | null>(
+      `/projects/${encodeURIComponent(projectId)}`,
+    );
+    return raw ? normalizeBackendProject(raw) : null;
+  }
+
+  async createProject(input: CreateProjectInput): Promise<Project> {
+    const raw = await this.request<Record<string, unknown>>('/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...input,
+        templateType: input.template,
+      }),
+    });
+    return normalizeBackendProject(raw);
+  }
+
+  async updateProject(projectId: string, input: UpdateProjectInput): Promise<Project> {
+    const raw = await this.request<Record<string, unknown>>(
+      `/projects/${encodeURIComponent(projectId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...input,
+          isFavourite: input.isStarred,
+        }),
+      },
+    );
+    return normalizeBackendProject(raw);
+  }
+
+  async deleteProject(projectId: string): Promise<void> {
+    await this.request<void>(`/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  joinProject(input: JoinProjectInput): Promise<JoinProjectResult> {
+    return this.request<JoinProjectResult>('/projects/join', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async toggleFavourite(projectId: string): Promise<Project> {
+    const existing = await this.getProjectById(projectId);
+    return this.updateProject(projectId, {
+      isStarred: existing ? !existing.isStarred : true,
+    });
+  }
+
+  async getCollaborators(projectId?: string): Promise<Collaborator[]> {
+    if (!projectId) return [];
+    return this.request<Collaborator[]>(
+      `/projects/${encodeURIComponent(projectId)}/members`,
+    );
+  }
+
+  resetMockData(): Promise<Project[]> {
+    return this.getProjects();
+  }
+}
+
+export const projectService: ProjectService = ENV_CONFIG.USE_MOCK_API
+  ? new MockProjectService()
+  : new HttpProjectService();

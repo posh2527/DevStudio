@@ -1,5 +1,6 @@
 import {
   Bell,
+  LogOut,
   Menu,
   Plus,
   Search,
@@ -22,6 +23,7 @@ interface TopNavProps {
   onOpenNewProject: () => void;
   onOpenMobileSidebar: () => void;
   onOpenSettings: () => void;
+  onLogout?: () => void;
 }
 
 export function TopNav({
@@ -34,6 +36,7 @@ export function TopNav({
   onOpenNewProject,
   onOpenMobileSidebar,
   onOpenSettings,
+  onLogout,
 }: TopNavProps) {
   const isOnline = useOnlineStatus();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -254,6 +257,19 @@ export function TopNav({
                 >
                   Workspace Settings
                 </button>
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      onLogout();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-400 hover:bg-rose-500/10"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out / Switch Profile</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

@@ -1,5 +1,6 @@
 import { Info, Link2, Loader2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { projectService } from '../../services/projectService';
 import type { JoinProjectResult } from '../../types';
 import { cn } from '../../utils/format';
@@ -11,6 +12,7 @@ interface JoinProjectModalProps {
 }
 
 function JoinProjectForm({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
   const [inviteInput, setInviteInput] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,6 +27,14 @@ function JoinProjectForm({ onClose }: { onClose: () => void }) {
     }
     if (cleaned.length < 4) {
       setValidationError('Invitation code appears too short.');
+      return;
+    }
+
+    // If a local DevStudio workspace URL or project ID is provided, join that room directly
+    const workspaceMatch = cleaned.match(/\/workspace\/([^/?#]+)/);
+    if (workspaceMatch?.[1]) {
+      onClose();
+      navigate(`/workspace/${workspaceMatch[1]}`);
       return;
     }
 
