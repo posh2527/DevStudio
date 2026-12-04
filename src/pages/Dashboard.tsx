@@ -136,11 +136,20 @@ export function Dashboard() {
       const created = await createProject(input);
       pushToast({
         title: `Created "${created.name}"`,
-        description: 'Added to your local mock workspace.',
+        description: 'Opening studio workspace...',
         variant: 'success',
       });
+      if (
+        created.template === 'brainstorming' ||
+        created.template === 'architecture' ||
+        created.template === 'blank'
+      ) {
+        const studioQuery =
+          created.template === 'architecture' ? '?studio=architecture' : '';
+        navigate(`/workspace/${created.id}${studioQuery}`);
+      }
     },
-    [createProject, pushToast],
+    [createProject, navigate, pushToast],
   );
 
   const handleRenameProject = useCallback(
@@ -190,9 +199,15 @@ export function Dashboard() {
 
   const handleOpenProject = useCallback(
     (project: Project) => {
-      navigate(`/workspace/${project.id}`);
+      const studioSuffix =
+        activeSection === 'architecture'
+          ? '?studio=architecture'
+          : activeSection === 'brainstorming'
+            ? '?studio=brainstorming'
+            : '';
+      navigate(`/workspace/${project.id}${studioSuffix}`);
     },
-    [navigate],
+    [activeSection, navigate],
   );
 
   const handleCopyInviteLink = useCallback(
@@ -483,7 +498,15 @@ export function Dashboard() {
                 onViewModeChange={setViewMode}
                 showOwnershipTabs={showOwnershipTabs}
                 onRetry={refresh}
-                onCreateProject={() => handleOpenCreateWithTemplate('blank')}
+                onCreateProject={() =>
+                  handleOpenCreateWithTemplate(
+                    activeSection === 'architecture'
+                      ? 'architecture'
+                      : activeSection === 'brainstorming'
+                        ? 'brainstorming'
+                        : 'blank',
+                  )
+                }
                 onOpenProject={handleOpenProject}
                 onToggleStar={handleToggleStar}
                 onRequestRename={(project) => setRenameTarget(project)}
