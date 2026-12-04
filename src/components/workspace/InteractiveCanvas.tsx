@@ -281,7 +281,8 @@ export function InteractiveCanvas({
   ]);
 
   // Mouse wheel zoom toward cursor (or Shift+wheel pan)
-  const handleWheel = useCallback((e: WheelEvent) => {
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
       e.preventDefault();
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -329,9 +330,23 @@ export function InteractiveCanvas({
       const world = clientToWorld(e.clientX, e.clientY);
       onSelectNodes([]);
       onSelectConnector(null);
-      setInteraction({
-        type: e.shiftKey ? 'marquee' : 'pan', startWorldX: world.x, startWorldY: world.y, currentWorldX: world.x, currentWorldY: world.y, startClientX: e.clientX, startClientY: e.clientY, startPanX: viewportRef.current.panX, startPanY: viewportRef.current.panY,
-      });
+      if (e.shiftKey) {
+        setInteraction({
+          type: 'marquee',
+          startWorldX: world.x,
+          startWorldY: world.y,
+          currentWorldX: world.x,
+          currentWorldY: world.y,
+        });
+      } else {
+        setInteraction({
+          type: 'pan',
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startPanX: viewportRef.current.panX,
+          startPanY: viewportRef.current.panY,
+        });
+      }
     },
     [
       activeTool,
@@ -653,7 +668,10 @@ export function InteractiveCanvas({
     [nodes],
   );
 
-  const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
+  const selectedSet = useMemo(
+    () => new Set(selectedNodeIds),
+    [selectedNodeIds],
+  );
 
   const visibleNodes = useMemo(() => {
     const { width, height } = canvasSizeRef.current;
@@ -663,10 +681,26 @@ export function InteractiveCanvas({
     const minY = -viewport.panY / zoom - overscan;
     const maxX = (width - viewport.panX) / zoom + overscan;
     const maxY = (height - viewport.panY) / zoom + overscan;
-    return nodes.filter((node) => selectedSet.has(node.id) || (node.x + node.width >= minX && node.x <= maxX && node.y + node.height >= minY && node.y <= maxY));
-  }, [nodes, viewport.panX, viewport.panY, viewport.zoom, canvasSizeRef, selectedSet]);
+    return nodes.filter(
+      (node) =>
+        selectedSet.has(node.id) ||
+        (node.x + node.width >= minX &&
+          node.x <= maxX &&
+          node.y + node.height >= minY &&
+          node.y <= maxY),
+    );
+  }, [
+    nodes,
+    viewport.panX,
+    viewport.panY,
+    viewport.zoom,
+    canvasSizeRef,
+    selectedSet,
+  ]);
 
-  useEffect(() => { onRenderedCountChange?.(visibleNodes.length); }, [visibleNodes.length, onRenderedCountChange]);
+  useEffect(() => {
+    onRenderedCountChange?.(visibleNodes.length);
+  }, [visibleNodes.length, onRenderedCountChange]);
 
   const gridSize = 24 * viewport.zoom;
   const gridOffsetX = ((viewport.panX % gridSize) + gridSize) % gridSize;
@@ -719,7 +753,12 @@ export function InteractiveCanvas({
     );
   }, [interaction, nodeMap]);
 
-  useEffect(() => { const el = containerRef.current; if (!el) return; el.addEventListener('wheel', handleWheel, { passive: false }); return () => el.removeEventListener('wheel', handleWheel); }, [handleWheel]);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [handleWheel]);
 
   return (
     <div
