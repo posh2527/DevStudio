@@ -271,8 +271,21 @@ function normalizeBackendProject(raw: Record<string, unknown>): Project {
   };
 }
 
+const mockFallback = new MockProjectService();
+
+function isLocalAuthMode(): boolean {
+  try {
+    return window.localStorage.getItem('devstudio_auth_mode_v1') === 'local';
+  } catch {
+    return false;
+  }
+}
+
 class HttpProjectService implements ProjectService {
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    if (isLocalAuthMode()) {
+      throw new Error('LOCAL_AUTH_MODE');
+    }
     const res = await fetch(getApiEndpoint(path), {
       credentials: 'include',
       headers: {
@@ -281,7 +294,8 @@ class HttpProjectService implements ProjectService {
       },
       ...init,
     });
-    if (!res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
       throw new Error(`API request failed (${res.status})`);
     }
     const json = (await res.json()) as { data?: T } | T;
@@ -292,93 +306,133 @@ class HttpProjectService implements ProjectService {
   }
 
   async getCurrentUser(): Promise<User> {
-    const raw = await this.request<Record<string, unknown>>('/auth/me');
-    const name = String(raw.fullName || raw.name || 'User');
-    const parts = name.trim().split(/\s+/);
-    const initials =
-      parts.length >= 2
-        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        : name.slice(0, 2).toUpperCase();
-    return {
-      id: String(raw.id || ''),
-      name,
-      email: String(raw.email || ''),
-      title: String(raw.title || 'Software Engineer'),
-      initials,
-      avatarColor: String(raw.avatarColor || '#6366F1'),
-    };
+    try {
+      const raw = await this.request<Record<string, unknown>>('/auth/me');
+      const name = String(raw.fullName || raw.name || 'User');
+      const parts = name.trim().split(/\s+/);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : name.slice(0, 2).toUpperCase();
+      return {
+        id: String(raw.id || ''),
+        name,
+        email: String(raw.email || ''),
+        title: String(raw.title || 'Software Engineer'),
+        initials,
+        avatarColor: String(raw.avatarColor || '#6366F1'),
+      };
+    } catch {
+      return mockFallback.getCurrentUser();
+    }
   }
 
-  getWorkspaces(): Promise<Workspace[]> {
-    return this.request<Workspace[]>('/workspaces');
+  async getWorkspaces(): Promise<Workspace[]> {
+    try {
+      return await this.request<Workspace[]>('/workspaces');
+    } catch {
+      return mockFallback.getWorkspaces();
+    }
   }
 
   async getProjects(): Promise<Project[]> {
-    const list = await this.request<Array<Record<string, unknown>>>('/projects');
-    return Array.isArray(list) ? list.map(normalizeBackendProject) : [];
+    try {
+      const list = await this.request<Array<Record<string, unknown>>>('/projects');
+      return Array.isArray(list) ? list.map(normalizeBackendProject) : [];
+    } catch {
+      return mockFallback.getProjects();
+    }
   }
 
   async getProjectById(projectId: string): Promise<Project | null> {
-    const raw = await this.request<Record<string, unknown> | null>(
-      `/projects/${encodeURIComponent(projectId)}`,
-    );
-    return raw ? normalizeBackendProject(raw) : null;
+    try {
+      const raw = await this.request<Record<string, unknown> | null>(
+        `/projects/${encodeURIComponent(projectId)}`,
+      );
+      return raw ? normalizeBackendProject(raw) : null;
+    } catch {
+      return mockFallback.getProjectById(projectId);
+    }
   }
 
   async createProject(input: CreateProjectInput): Promise<Project> {
-    const raw = await this.request<Record<string, unknown>>('/projects', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...input,
-        templateType: input.template,
-      }),
-    });
-    return normalizeBackendProject(raw);
+    try {
+      const raw = await this.request<Record<string, unknown>>('/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...input,
+          templateType: input.template,
+        }),
+      });
+      return normalizeBackendProject(raw);
+    } catch {
+      return mockFallback.createProject(input);
+    }
   }
 
   async updateProject(projectId: string, input: UpdateProjectInput): Promise<Project> {
-    const raw = await this.request<Record<string, unknown>>(
-      `/projects/${encodeURIComponent(projectId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          ...input,
-          isFavourite: input.isStarred,
-        }),
-      },
-    );
-    return normalizeBackendProject(raw);
+    try {
+      const raw = await this.request<Record<string, unknown>>(
+        `/projects/${encodeURIComponent(projectId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...input,
+            isFavourite: input.isStarred,
+          }),
+        },
+      );
+      return normalizeBackendProject(raw);
+    } catch {
+      return mockFallback.updateProject(projectId, input);
+    }
   }
 
   async deleteProject(projectId: string): Promise<void> {
-    await this.request<void>(`/projects/${encodeURIComponent(projectId)}`, {
-      method: 'DELETE',
-    });
+    try {
+      await this.request<void>(`/projects/${encodeURIComponent(projectId)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      await mockFallback.deleteProject(projectId);
+    }
   }
 
-  joinProject(input: JoinProjectInput): Promise<JoinProjectResult> {
-    return this.request<JoinProjectResult>('/projects/join', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+  async joinProject(input: JoinProjectInput): Promise<JoinProjectResult> {
+    try {
+      return await this.request<JoinProjectResult>('/projects/join', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    } catch {
+      return mockFallback.joinProject(input);
+    }
   }
 
   async toggleFavourite(projectId: string): Promise<Project> {
-    const existing = await this.getProjectById(projectId);
-    return this.updateProject(projectId, {
-      isStarred: existing ? !existing.isStarred : true,
-    });
+    try {
+      const existing = await this.getProjectById(projectId);
+      return await this.updateProject(projectId, {
+        isStarred: existing ? !existing.isStarred : true,
+      });
+    } catch {
+      return mockFallback.toggleFavourite(projectId);
+    }
   }
 
   async getCollaborators(projectId?: string): Promise<Collaborator[]> {
-    if (!projectId) return [];
-    return this.request<Collaborator[]>(
-      `/projects/${encodeURIComponent(projectId)}/members`,
-    );
+    try {
+      if (!projectId) return [];
+      return await this.request<Collaborator[]>(
+        `/projects/${encodeURIComponent(projectId)}/members`,
+      );
+    } catch {
+      return mockFallback.getCollaborators(projectId);
+    }
   }
 
   resetMockData(): Promise<Project[]> {
-    return this.getProjects();
+    return mockFallback.resetMockData();
   }
 }
 
