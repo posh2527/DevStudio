@@ -261,7 +261,12 @@ function normalizeBackendProject(raw: Record<string, unknown>): Project {
     createdAt: String(raw.createdAt || new Date().toISOString()),
     isStarred: Boolean(raw.isStarred ?? raw.isFavourite ?? false),
     collaborators,
-    inviteLink: typeof raw.inviteLink === 'string' ? raw.inviteLink : null,
+    inviteLink:
+      typeof raw.inviteLink === 'string'
+        ? raw.inviteLink
+        : typeof window !== 'undefined' && raw.id
+          ? `${window.location.origin}/workspace/${String(raw.id)}`
+          : null,
     isMock: false,
   };
 }
