@@ -2,9 +2,11 @@ import {
   ArrowLeft,
   Boxes,
   Download,
+  LayoutTemplate,
   Lightbulb,
   PanelRightClose,
   PanelRightOpen,
+  Presentation,
   Radio,
   Redo2,
   Share2,
@@ -19,10 +21,18 @@ import { cn } from '../../utils/format';
 import { AvatarStack } from '../ui/AvatarStack';
 import { DevStudioLogo } from '../ui/Logo';
 
+export type WorkspaceModule =
+  | 'brainstorming'
+  | 'architecture'
+  | 'ui-wireframe'
+  | 'presentation';
+
 interface WorkspaceTopBarProps {
   project: Project;
   activeStudio: StudioMode;
   onChangeStudio: (studio: StudioMode) => void;
+  activeModule?: WorkspaceModule;
+  onSelectModule?: (module: WorkspaceModule) => void;
   canUndo: boolean;
   canRedo: boolean;
   undoCount: number;
@@ -43,6 +53,8 @@ export function WorkspaceTopBar({
   project,
   activeStudio,
   onChangeStudio,
+  activeModule,
+  onSelectModule,
   canUndo,
   canRedo,
   undoCount,
@@ -92,11 +104,15 @@ export function WorkspaceTopBar({
         <button
           type="button"
           role="tab"
-          aria-selected={activeStudio === 'brainstorming'}
-          onClick={() => onChangeStudio('brainstorming')}
+          aria-selected={(activeModule ?? activeStudio) === 'brainstorming'}
+          onClick={() =>
+            onSelectModule
+              ? onSelectModule('brainstorming')
+              : onChangeStudio('brainstorming')
+          }
           className={cn(
             'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
-            activeStudio === 'brainstorming'
+            (activeModule ?? activeStudio) === 'brainstorming'
               ? 'bg-amber-500/15 text-amber-200 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.35)]'
               : 'text-[#8F96AB] hover:text-[#E2E6F0]',
           )}
@@ -108,11 +124,15 @@ export function WorkspaceTopBar({
         <button
           type="button"
           role="tab"
-          aria-selected={activeStudio === 'architecture'}
-          onClick={() => onChangeStudio('architecture')}
+          aria-selected={(activeModule ?? activeStudio) === 'architecture'}
+          onClick={() =>
+            onSelectModule
+              ? onSelectModule('architecture')
+              : onChangeStudio('architecture')
+          }
           className={cn(
             'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
-            activeStudio === 'architecture'
+            (activeModule ?? activeStudio) === 'architecture'
               ? 'bg-indigo-500/20 text-indigo-200 shadow-[inset_0_0_0_1px_rgba(99,102,241,0.4)]'
               : 'text-[#8F96AB] hover:text-[#E2E6F0]',
           )}
@@ -120,6 +140,42 @@ export function WorkspaceTopBar({
           <Boxes className="h-3.5 w-3.5" />
           <span>Architecture</span>
         </button>
+
+        {onSelectModule && (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeModule === 'ui-wireframe'}
+              onClick={() => onSelectModule('ui-wireframe')}
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                activeModule === 'ui-wireframe'
+                  ? 'bg-sky-500/20 text-sky-200 shadow-[inset_0_0_0_1px_rgba(14,165,233,0.4)]'
+                  : 'text-[#8F96AB] hover:text-[#E2E6F0]',
+              )}
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">UI Design</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeModule === 'presentation'}
+              onClick={() => onSelectModule('presentation')}
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                activeModule === 'presentation'
+                  ? 'bg-violet-500/20 text-violet-200 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.4)]'
+                  : 'text-[#8F96AB] hover:text-[#E2E6F0]',
+              )}
+            >
+              <Presentation className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Presentations</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Right: Undo/Redo, Live Team Sim, Offline Toggle, Collaborators, Share, Panel */}

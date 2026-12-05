@@ -117,7 +117,6 @@ export const TEMPLATE_DEFINITIONS: TemplateDefinition[] = [
     label: 'Presentation',
     shortLabel: 'Presentation',
     description: 'Slide frames built directly from project boards and diagrams.',
-    isUpcoming: true,
   },
 ];
 

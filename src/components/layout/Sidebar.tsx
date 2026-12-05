@@ -61,7 +61,6 @@ const TOOL_NAV_ITEMS: NavItemConfig[] = [
     id: 'presentations',
     label: 'Presentations',
     icon: Presentation,
-    badge: 'Soon',
   },
 ];
 

@@ -32,8 +32,8 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return result;
 }
 
-export function attachCollaborationWebSocket(server: HttpServer): WebSocketServer {
-  const wss = new WebSocketServer({ server, path: '/ws/collab', maxPayload: 4 * 1024 * 1024 });
+export function attachCollaborationWebSocket(_server?: HttpServer): WebSocketServer {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   const channels = new Map<string, Set<RoomClient>>();
   const boardDocs = new Map<string, Y.Doc>();
   const boardAwareness = new Map<string, awarenessProtocol.Awareness>();

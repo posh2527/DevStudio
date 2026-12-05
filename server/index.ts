@@ -5,6 +5,7 @@ import express from 'express';
 import session, { Store } from 'express-session';
 import { authRouter } from './auth';
 import { attachCollaborationWebSocket } from './collab';
+import { createYjsSyncServer } from './yjsSync';
 import {
   decryptToken,
   decodeBlob,
@@ -33,10 +34,30 @@ if (isProduction && !process.env.GITHUB_TOKEN_ENCRYPTION_KEY) {
   throw new Error('Set GITHUB_TOKEN_ENCRYPTION_KEY in production.');
 }
 
+function isOriginAllowed(origin: string | undefined): boolean {
+  const configuredOrigin = (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+  return Boolean(
+    !origin ||
+      origin === configuredOrigin ||
+      origin.startsWith('http://localhost:') ||
+      origin.startsWith('http://127.0.0.1:') ||
+      origin.startsWith('http://192.168.') ||
+      origin.startsWith('http://10.') ||
+      origin.startsWith('http://172.') ||
+      origin.endsWith('.vercel.app'),
+  );
+}
+
 app.set('trust proxy', 1);
 app.use(
   cors({
-    origin: (origin, cb) => { if (!origin || origin === (process.env.APP_URL ?? 'http://localhost:5173') || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || origin.startsWith('http://172.') || origin.endsWith('.vercel.app') || origin === (process.env.APP_URL ?? '').replace(/\/+$/, '')) { cb(null, true); return; } cb(new Error('CORS blocked')); },
+    origin: (origin, cb) => {
+      if (isOriginAllowed(origin)) {
+        cb(null, true);
+        return;
+      }
+      cb(new Error('CORS blocked'));
+    },
     credentials: true,
   }),
 );
@@ -438,7 +459,33 @@ app.use('/api', (_req, res) => {
 });
 
 const httpServer = createServer(app);
-attachCollaborationWebSocket(httpServer);
+const collabWss = attachCollaborationWebSocket(httpServer);
+const yjsWss = createYjsSyncServer();
+
+httpServer.on('upgrade', (req, socket, head) => {
+  if (!isOriginAllowed(req.headers.origin)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+  if (pathname === '/ws/collab') {
+    collabWss.handleUpgrade(req, socket, head, (ws) => {
+      collabWss.emit('connection', ws, req);
+    });
+    return;
+  }
+
+  if (pathname === '/yjs' || pathname.startsWith('/yjs/')) {
+    yjsWss.handleUpgrade(req, socket, head, (ws) => {
+      yjsWss.emit('connection', ws, req);
+    });
+    return;
+  }
+
+  socket.destroy();
+});
 
 void seedDefaultUser(prisma)
   .then(() => {

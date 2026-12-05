@@ -13,7 +13,6 @@ import { WorkspacePreviewGraphic } from './WorkspaceIllustrations';
 
 interface QuickStartSectionProps {
   onSelectTemplate: (template: ProjectTemplate) => void;
-  onSelectUpcomingPresentation: () => void;
 }
 
 interface QuickStartCardConfig {
@@ -60,16 +59,14 @@ const QUICK_START_CARDS: QuickStartCardConfig[] = [
     template: 'presentation',
     title: 'Presentations',
     description: 'Turn project ideas and designs into presentations.',
-    actionLabel: 'Upcoming feature',
+    actionLabel: 'New presentation',
     icon: Presentation,
     accentClass: 'text-violet-300 bg-violet-500/10 border-violet-500/20',
-    isUpcoming: true,
   },
 ];
 
 export function QuickStartSection({
   onSelectTemplate,
-  onSelectUpcomingPresentation,
 }: QuickStartSectionProps) {
   return (
     <section aria-labelledby="quickstart-heading">
@@ -139,7 +136,7 @@ export function QuickStartSection({
                   {card.isUpcoming ? (
                     <button
                       type="button"
-                      onClick={onSelectUpcomingPresentation}
+                      onClick={() => onSelectTemplate(card.template)}
                       className="inline-flex w-full items-center justify-between rounded-lg border border-[#262A38] bg-[#151822] px-3 py-1.5 text-xs font-medium text-[#9CA3B8] transition-colors hover:border-[#34394B] hover:text-[#E2E6F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <span>{card.actionLabel}</span>

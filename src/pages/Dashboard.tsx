@@ -1,4 +1,4 @@
-import { Clock, Presentation, Sparkles } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QuickStartSection } from '../components/dashboard/QuickStartSection';
@@ -125,15 +125,6 @@ export function Dashboard() {
     [],
   );
 
-  const handleUpcomingPresentation = useCallback(() => {
-    pushToast({
-      title: 'Presentations is an upcoming feature',
-      description:
-        'Slide frame exports and presentation decks are planned for an upcoming DevStudio release.',
-      variant: 'info',
-    });
-  }, [pushToast]);
-
   const handleCreateProject = useCallback(
     async (input: CreateProjectInput) => {
       const created = await createProject(input);
@@ -142,15 +133,11 @@ export function Dashboard() {
         description: 'Opening studio workspace...',
         variant: 'success',
       });
-      if (
-        created.template === 'brainstorming' ||
-        created.template === 'architecture' ||
-        created.template === 'blank'
-      ) {
-        const studioQuery =
-          created.template === 'architecture' ? '?studio=architecture' : '';
-        navigate(`/workspace/${created.id}${studioQuery}`);
-      }
+      const studioQuery =
+        created.template !== 'blank' && created.template !== 'brainstorming'
+          ? `?studio=${created.template}`
+          : '';
+      navigate(`/workspace/${created.id}${studioQuery}`);
     },
     [createProject, navigate, pushToast],
   );
@@ -207,7 +194,11 @@ export function Dashboard() {
           ? '?studio=architecture'
           : activeSection === 'brainstorming'
             ? '?studio=brainstorming'
-            : '';
+            : activeSection === 'ui-design'
+              ? '?studio=ui-wireframe'
+              : activeSection === 'presentations'
+                ? '?studio=presentation'
+                : '';
       navigate(`/workspace/${project.id}${studioSuffix}`);
     },
     [activeSection, navigate],
@@ -388,7 +379,6 @@ export function Dashboard() {
 
               <QuickStartSection
                 onSelectTemplate={(tpl) => handleOpenCreateWithTemplate(tpl)}
-                onSelectUpcomingPresentation={handleUpcomingPresentation}
               />
             </>
           )}
@@ -397,7 +387,6 @@ export function Dashboard() {
             <>
               <QuickStartSection
                 onSelectTemplate={(tpl) => handleOpenCreateWithTemplate(tpl)}
-                onSelectUpcomingPresentation={handleUpcomingPresentation}
               />
               <section className="rounded-xl border border-[#222532] bg-[#111319] p-5">
                 <h2 className="text-sm font-semibold text-[#F1F3F9]">
@@ -430,14 +419,10 @@ export function Dashboard() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          tpl.isUpcoming
-                            ? handleUpcomingPresentation()
-                            : handleOpenCreateWithTemplate(tpl.id)
-                        }
+                        onClick={() => handleOpenCreateWithTemplate(tpl.id)}
                         className="mt-4 inline-flex h-8 items-center justify-center rounded-lg border border-[#2B3040] bg-[#181C27] px-3 text-xs font-medium text-[#E2E6F0] hover:border-indigo-500/40 hover:bg-indigo-500/10"
                       >
-                        {tpl.isUpcoming ? 'Upcoming Feature' : 'Use Template'}
+                        Use Template
                       </button>
                     </div>
                   ))}
@@ -446,44 +431,7 @@ export function Dashboard() {
             </>
           )}
 
-          {activeSection === 'presentations' && (
-            <section className="rounded-xl border border-dashed border-[#2C3142] bg-[#11131A] p-6">
-              <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-violet-500/30 bg-violet-500/10 text-violet-300">
-                    <Presentation className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-[#F1F3F9]">
-                        Presentations Workspace
-                      </h2>
-                      <Badge variant="upcoming">
-                        <Sparkles className="h-2.5 w-2.5" />
-                        Upcoming Feature
-                      </Badge>
-                    </div>
-                    <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#9CA3B8]">
-                      Turn architecture diagrams, brainstorming boards, and UI
-                      wireframes into structured presentation slides. This
-                      capability is scheduled for an upcoming milestone and is
-                      not yet active in this dashboard preview.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectSection('home')}
-                  className="h-8 shrink-0 rounded-lg border border-[#2B3040] bg-[#171A24] px-3 text-xs font-medium text-[#E2E6F0] hover:bg-[#1E2230]"
-                >
-                  Back to Home
-                </button>
-              </div>
-            </section>
-          )}
-
-          {activeSection !== 'templates' &&
-            activeSection !== 'presentations' && (
+          {activeSection !== 'templates' && (
               <ProjectsSection
                 title={
                   activeSection === 'home'
@@ -510,7 +458,11 @@ export function Dashboard() {
                       ? 'architecture'
                       : activeSection === 'brainstorming'
                         ? 'brainstorming'
-                        : 'blank',
+                        : activeSection === 'ui-design'
+                          ? 'ui-wireframe'
+                          : activeSection === 'presentations'
+                            ? 'presentation'
+                            : 'blank',
                   )
                 }
                 onOpenProject={handleOpenProject}

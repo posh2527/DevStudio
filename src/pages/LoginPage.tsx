@@ -26,7 +26,6 @@ export function LoginPage() {
       if (mode === 'register') {
         await register(name.trim(), email.trim(), password);
       } else {
-        await email;
         await login(email.trim(), password);
       }
       navigate(redirectTo, { replace: true });

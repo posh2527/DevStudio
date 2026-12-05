@@ -1317,6 +1317,35 @@ export function useCanvasWorkspace(
     });
   }, []);
 
+  const replaceBoardFromRemote = useCallback(
+    (
+      studio: StudioMode,
+      nodes: CanvasNode[],
+      connectors: CanvasConnector[],
+    ) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        boards: {
+          ...prev.boards,
+          [studio]: {
+            ...prev.boards[studio],
+            nodes,
+            connectors,
+            updatedAt: Date.now(),
+          },
+        },
+      }));
+    },
+    [],
+  );
+
+  const replaceMessagesFromRemote = useCallback((messages: ChatMessage[]) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      messages,
+    }));
+  }, []);
+
   return {
     workspace,
     activeStudio,
@@ -1370,5 +1399,7 @@ export function useCanvasWorkspace(
     runStressTest,
     sendChatMessage,
     broadcastCursor,
+    replaceBoardFromRemote,
+    replaceMessagesFromRemote,
   };
 }

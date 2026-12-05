@@ -44,19 +44,37 @@ import type {
 } from './types';
 import { PersonalUndoController } from './undoManager';
 
-const rawWsUrl =
-  ((import.meta as { env?: Record<string, string | undefined> }).env
-    ?.VITE_WS_URL as string | undefined) || 'ws://localhost:1234';
+const envVars =
+  (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+const rawWsUrl = envVars.VITE_WS_URL;
+const rawApiUrl = envVars.VITE_API_BASE_URL;
 
 const runtimeHost =
   typeof window !== 'undefined' && window.location.hostname
     ? window.location.hostname
     : 'localhost';
 
-const DEFAULT_WS_URL =
-  runtimeHost !== 'localhost' && runtimeHost !== '127.0.0.1'
-    ? rawWsUrl.replace('localhost', runtimeHost).replace('127.0.0.1', runtimeHost)
-    : rawWsUrl;
+const isHttpsRuntime =
+  typeof window !== 'undefined' && window.location.protocol === 'https:';
+
+function resolveDefaultWsUrl(): string {
+  if (rawWsUrl) {
+    return runtimeHost !== 'localhost' && runtimeHost !== '127.0.0.1'
+      ? rawWsUrl.replace('localhost', runtimeHost).replace('127.0.0.1', runtimeHost)
+      : rawWsUrl;
+  }
+  if (rawApiUrl && /^https?:\/\//i.test(rawApiUrl)) {
+    const parsed = new URL(rawApiUrl);
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${parsed.host}/yjs`;
+  }
+  if (isHttpsRuntime) {
+    return 'wss://devstudio-1.onrender.com/yjs';
+  }
+  return `ws://${runtimeHost}:8080/yjs`;
+}
+
+const DEFAULT_WS_URL = resolveDefaultWsUrl();
 
 const EMPTY_UNDO_STATE: UndoStateSnapshot = {
   canUndo: false,

@@ -36,9 +36,7 @@ function CreateProjectForm({
 }: CreateProjectFormProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [template, setTemplate] = useState<ProjectTemplate>(
-    defaultTemplate === 'presentation' ? 'blank' : defaultTemplate,
-  );
+  const [template, setTemplate] = useState<ProjectTemplate>(defaultTemplate);
   const [workspaceId, setWorkspaceId] = useState<string>(
     activeWorkspaceId !== 'all'
       ? activeWorkspaceId
