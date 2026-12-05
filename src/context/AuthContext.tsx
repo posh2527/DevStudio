@@ -86,6 +86,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
+  const parseJsonResponse = useCallback(
+    async (res: Response, endpoint: string) => {
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          `Expected JSON from ${apiBase}${endpoint} (HTTP ${res.status}), got "${contentType || 'HTML'}". Check VITE_API_BASE_URL.`,
+        );
+      }
+      return res.json();
+    },
+    [apiBase],
+  );
+
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await fetch(`${apiBase}/auth/login`, {
@@ -94,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json()) as {
+      const data = (await parseJsonResponse(res, '/auth/login')) as {
         success?: boolean;
         message?: string;
         data?: { user?: BackendAuthUser };
@@ -106,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(mapBackendUser(rawUser));
     },
-    [apiBase],
+    [apiBase, parseJsonResponse],
   );
 
   const register = useCallback(
@@ -117,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, password }),
       });
-      const data = (await res.json()) as {
+      const data = (await parseJsonResponse(res, '/auth/register')) as {
         success?: boolean;
         message?: string;
         data?: { user?: BackendAuthUser };
@@ -129,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(mapBackendUser(rawUser));
     },
-    [apiBase],
+    [apiBase, parseJsonResponse],
   );
 
   const logout = useCallback(async () => {
