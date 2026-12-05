@@ -13,6 +13,7 @@ import { HelpModal, SettingsModal } from '../components/modals/SettingsModal';
 import { ProjectsSection } from '../components/projects/ProjectsSection';
 import { Badge } from '../components/ui/Badge';
 import { ToastContainer, type ToastMessage } from '../components/ui/Toast';
+import { useAuth } from '../context/AuthContext';
 import { useProjects } from '../hooks/useProjects';
 import { MOCK_NOTIFICATIONS, TEMPLATE_DEFINITIONS } from '../mocks/dashboardData';
 import type {
@@ -54,10 +55,11 @@ const SECTION_SUBTITLES: Record<NavSection, string> = {
 
 export function Dashboard() {
   const navigate = useNavigate();
+  const { user: authUser, logout } = useAuth();
   const {
     projects,
     workspaces,
-    currentUser,
+    currentUser: serviceUser,
     isLoading,
     error,
     refresh,
@@ -67,6 +69,7 @@ export function Dashboard() {
     toggleStar,
     resetMockProjects,
   } = useProjects();
+  const activeUser = authUser ?? serviceUser;
 
   // Navigation & layout state
   const [activeSection, setActiveSection] = useState<NavSection>('home');
@@ -333,7 +336,7 @@ export function Dashboard() {
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
         onSelectWorkspace={setActiveWorkspaceId}
-        currentUser={currentUser}
+        currentUser={activeUser}
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         isMobileOpen={mobileSidebarOpen}
@@ -347,7 +350,7 @@ export function Dashboard() {
           pageTitle={SECTION_TITLES[activeSection]}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          currentUser={currentUser}
+          currentUser={activeUser}
           notifications={notifications}
           onMarkAllNotificationsRead={() =>
             setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
@@ -355,6 +358,9 @@ export function Dashboard() {
           onOpenNewProject={() => handleOpenCreateWithTemplate('blank')}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onLogout={() => {
+            void logout().then(() => navigate('/login'));
+          }}
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-7 px-4 py-6 sm:px-6">
