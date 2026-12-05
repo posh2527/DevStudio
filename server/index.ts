@@ -36,7 +36,7 @@ if (isProduction && !process.env.GITHUB_TOKEN_ENCRYPTION_KEY) {
 app.set('trust proxy', 1);
 app.use(
   cors({
-    origin: (origin, cb) => { if (!origin || origin === (process.env.APP_URL ?? 'http://localhost:5173') || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || origin.startsWith('http://172.')) { cb(null, true); return; } cb(new Error('CORS blocked')); },
+    origin: (origin, cb) => { if (!origin || origin === (process.env.APP_URL ?? 'http://localhost:5173') || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:') || origin.startsWith('http://192.168.') || origin.startsWith('http://10.') || origin.startsWith('http://172.') || origin.endsWith('.vercel.app') || origin === (process.env.APP_URL ?? '').replace(/\/+$/, '')) { cb(null, true); return; } cb(new Error('CORS blocked')); },
     credentials: true,
   }),
 );
